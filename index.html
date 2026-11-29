@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="委託小本本">
+<meta name="theme-color" content="#6b5b8a">
+<title>委託小本本</title>
+<style>
+:root{--bg:#f6f4f2;--card:#fff;--ink:#33303a;--sub:#6f6a79;--line:#ddd8e0;--accent:#6b5b8a;--on:#fff;--soft:#ebe6f1;--warn:#a8323e}
+@media(prefers-color-scheme:dark){:root{--bg:#1b1a1f;--card:#26242c;--ink:#ece9f0;--sub:#aaa4b5;--line:#3b3844;--accent:#b7a6d8;--on:#1b1a1f;--soft:#332f40;--warn:#ff8d96}}
+:root[data-theme="light"]{--bg:#f6f4f2;--card:#fff;--ink:#33303a;--sub:#6f6a79;--line:#ddd8e0;--accent:#6b5b8a;--on:#fff;--soft:#ebe6f1;--warn:#a8323e}
+:root[data-theme="dark"]{--bg:#1b1a1f;--card:#26242c;--ink:#ece9f0;--sub:#aaa4b5;--line:#3b3844;--accent:#b7a6d8;--on:#1b1a1f;--soft:#332f40;--warn:#ff8d96}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+main{max-width:720px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom))}
+h1{font-size:22px;margin:4px 0 14px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+button:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+@media(min-width:560px){.stats{grid-template-columns:repeat(4,1fr)}}
+.stat,.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.stat span{display:block;color:var(--sub);font-size:12px}.stat b{font-size:20px}
+.note{background:var(--soft);border-radius:10px;padding:10px 12px;margin:0 0 12px;overflow-wrap:anywhere}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:14px 0 8px}
+.tabs button{white-space:nowrap;border-radius:99px;padding:6px 14px}
+.tabs button[aria-pressed="true"]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 10px;font-size:16px}
+.item{margin-top:10px}
+.row{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.name{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.tag{background:var(--soft);border-radius:99px;padding:2px 10px;font-size:12px;white-space:nowrap}
+.meta{color:var(--sub);font-size:13px;margin:4px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.late{color:var(--warn);font-weight:700}
+.bar{display:flex;gap:3px;margin:8px 0}.bar i{height:5px;flex:1;border-radius:9px;background:var(--line)}.bar i.on{background:var(--accent)}
+.empty{text-align:center;color:var(--sub);padding:36px 8px}
+#add{position:fixed;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));border-radius:99px;padding:13px 20px;box-shadow:0 4px 14px #0004}
+dialog{width:min(560px,calc(100% - 20px));max-height:90vh;border:1px solid var(--line);border-radius:16px;background:var(--bg);color:var(--ink);padding:16px}
+dialog::backdrop{background:#0008}
+label{display:block;font-size:13px;color:var(--sub);margin-top:10px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.check{display:flex;gap:8px;align-items:center}.check input{width:20px;height:20px}
+.danger{color:var(--warn)}
+.foot{margin-top:20px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>委託小本本 ✎</h1>
+<p class="note" id="msg">資料讀取中…</p>
+<section class="stats">
+<div class="stat"><span>進行中</span><b id="sActive">0</b></div>
+<div class="stat"><span>7 天內到期／逾期</span><b id="sDue">0</b></div>
+<div class="stat"><span>待收款</span><b id="sOwe">NT$0</b></div>
+<div class="stat"><span>累計已收</span><b id="sPaid">NT$0</b></div>
+</section>
+<nav class="tabs" id="tabs"></nav>
+<input id="search" type="search" placeholder="搜尋委託人、類型、內容" aria-label="搜尋">
+<div id="list"></div>
+<div class="foot"><button id="export">匯出備份</button> <button id="import">匯入備份</button><input id="file" type="file" accept=".json,.csv,application/json,text/csv" hidden>
+<p class="meta" id="info">資料只存在這支裝置上，請定期匯出備份。</p></div>
+</main>
+<button class="primary" id="add" disabled>＋ 新增委託</button>
+
+<dialog id="dlg">
+<form id="form" novalidate>
+<div class="row"><b id="dlgTitle">新增委託</b><button type="button" id="close">關閉</button></div>
+<label>委託人（必填）<input name="client" maxlength="80"></label>
+<label>聯絡方式<input name="contact" maxlength="200" placeholder="噗浪／Discord／Email"></label>
+<div class="two">
+<label>類型<select name="type"></select></label>
+<label>進度<select name="status"></select></label>
+<label>金額 NT$<input name="price" type="number" min="0" inputmode="numeric"></label>
+<label>已收 NT$<input name="paid" type="number" min="0" inputmode="numeric"></label>
+</div>
+<label>截稿日<input name="due" type="date"></label>
+<label>委託內容<textarea name="detail" rows="3" maxlength="3000"></textarea></label>
+<label>備註<textarea name="memo" rows="2" maxlength="2000"></textarea></label>
+<label class="check"><input name="showable" type="checkbox">委託人同意公開展示</label>
+<p class="late" id="err" role="alert"></p>
+<div class="row"><button type="button" class="danger" id="del">刪除</button><button class="primary" id="save">儲存</button></div>
+</form>
+</dialog>
+
+<script>
+const STATUS=["待確認","排單中","草稿","線稿","上色","已交件","已取消"];
+const TYPES=["草稿","Q版","頭像／胸上","半身","全身","其他"];
+const FILTERS=["進行中","已交件","待收款","全部"];
+const $=s=>document.querySelector(s);
+const form=$("#form"),F=form.elements;
+let items=[],col=null,filter="進行中",editing=null,armed=false;
+
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const num=v=>Math.max(0,Number(v)||0);
+const money=n=>"NT$"+n.toLocaleString("en-US");
+const live=c=>c.status!=="已交件"&&c.status!=="已取消";
+const owe=c=>c.status==="已取消"?0:Math.max(0,num(c.price)-num(c.paid));
+function days(d){if(!d)return null;const [y,m,a]=d.split("-").map(Number),n=new Date();return Math.round((Date.UTC(y,m-1,a)-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)}
+function say(t){$("#msg").textContent=t||"";$("#msg").hidden=!t}
+
+for(const t of TYPES)F.type.add(new Option(t));
+for(const s of STATUS)F.status.add(new Option(s));
+for(const f of FILTERS){const b=el("button","",f);b.type="button";b.onclick=()=>{filter=f;render()};$("#tabs").append(b)}
+
+function render(){
+  const act=items.filter(live);
+  $("#sActive").textContent=act.length;
+  $("#sDue").textContent=act.filter(c=>c.due&&days(c.due)<=7).length;
+  $("#sOwe").textContent=money(items.reduce((s,c)=>s+owe(c),0));
+  $("#sPaid").textContent=money(items.reduce((s,c)=>s+num(c.paid),0));
+  for(const b of $("#tabs").children)b.setAttribute("aria-pressed",b.textContent===filter);
+  const q=$("#search").value.trim().toLowerCase();
+  const shown=items.filter(c=>filter==="全部"||(filter==="進行中"&&live(c))||(filter==="已交件"&&c.status==="已交件")||(filter==="待收款"&&owe(c)>0))
+    .filter(c=>!q||[c.client,c.type,c.detail,c.memo,c.contact].join(" ").toLowerCase().includes(q))
+    .sort((a,b)=>String(a.due||"9999").localeCompare(String(b.due||"9999"))||num(b.created)-num(a.created));
+  const list=$("#list");list.replaceChildren();
+  if(!shown.length)list.append(el("div","empty",items.length?"這個分類沒有委託":"還沒有委託，按右下角新增第一筆"));
+  for(const c of shown){
+    const card=el("article","item"),head=el("div","row");
+    head.append(el("span","name",c.client),el("span","tag",c.status));
+    card.append(head,el("div","meta",[c.type,money(num(c.price)),owe(c)?"未收 "+money(owe(c)):(num(c.price)&&c.status!=="已取消"?"已付清":""),c.showable?"可展示":""].filter(Boolean).join("・")));
+    if(c.due){const d=days(c.due);const t=!live(c)?"":d<0?`（逾期 ${-d} 天）`:d===0?"（今天）":`（剩 ${d} 天）`;card.append(el("div","meta"+(live(c)&&d<=3?" late":""),"截稿 "+c.due+t))}
+    if(c.detail)card.append(el("div","meta",c.detail));
+    const step=STATUS.indexOf(c.status);
+    if(c.status!=="已取消"){const bar=el("div","bar");for(let i=0;i<6;i++)bar.append(el("i",i<=step?"on":""));card.append(bar)}
+    const foot=el("div","row"),edit=el("button","","編輯");edit.onclick=()=>open(c);foot.append(edit);
+    if(live(c)){const next=STATUS[step+1],b=el("button","primary","推進到「"+next+"」");
+      b.onclick=async()=>{b.disabled=true;try{await col.doc(c.id).update({status:next})}catch(e){say("更新失敗，請稍後再試");b.disabled=false}};foot.append(b)}
+    card.append(foot);list.append(card);
+  }
+}
+
+function open(c){
+  editing=c;armed=false;form.reset();$("#err").textContent="";
+  $("#dlgTitle").textContent=c?"編輯委託":"新增委託";
+  $("#del").hidden=!c;$("#del").textContent="刪除";$("#save").disabled=false;
+  if(c){for(const k of ["client","contact","type","status","price","paid","due","detail","memo"])F[k].value=c[k]??"";F.showable.checked=!!c.showable}
+  $("#dlg").showModal();
+}
+form.onsubmit=async e=>{
+  e.preventDefault();
+  const data={};for(const k of ["client","contact","type","status","due","detail","memo"])data[k]=F[k].value.trim();
+  if(!data.client){$("#err").textContent="請填委託人名稱";return}
+  data.price=num(F.price.value);data.paid=num(F.paid.value);data.showable=F.showable.checked;
+  data.created=editing?num(editing.created):Date.now();
+  $("#save").disabled=true;
+  try{await (editing?col.doc(editing.id):col.doc()).set(data);$("#dlg").close()}
+  catch(x){$("#err").textContent="儲存失敗，內容還在，請再試一次";$("#save").disabled=false}
+};
+$("#del").onclick=async()=>{
+  if(!armed){armed=true;$("#del").textContent="再按一次確定刪除";return}
+  try{await col.doc(editing.id).delete();$("#dlg").close()}catch(x){$("#err").textContent="刪除失敗，請再試一次"}
+};
+$("#add").onclick=()=>open(null);
+$("#close").onclick=()=>$("#dlg").close();
+$("#search").oninput=render;
+
+const KEY="commission-book-v1";
+function persist(next){localStorage.setItem(KEY,JSON.stringify(next));items=next;render()}
+const uidNew=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function doc(id){id=id||uidNew();return{
+  set:async d=>persist([...items.filter(i=>i.id!==id),{...d,id}]),
+  update:async d=>persist(items.map(i=>i.id===id?{...i,...d}:i)),
+  delete:async()=>persist(items.filter(i=>i.id!==id))}}
+const KEYS=["client","contact","type","status","price","paid","due","detail","memo","showable"];
+function clean(r){
+  if(!r||!String(r.client||"").trim())return null;
+  const o={id:String(r.id||uidNew()),created:num(r.created)||Date.now()};
+  for(const k of ["client","contact","detail","memo"])o[k]=String(r[k]??"");
+  o.type=TYPES.includes(r.type)?r.type:"其他";
+  o.status=STATUS.includes(r.status)?r.status:"待確認";
+  o.due=/^\d{4}-\d{2}-\d{2}$/.test(r.due)?r.due:"";
+  o.price=num(r.price);o.paid=num(r.paid);o.showable=r.showable===true||r.showable==="true";
+  return o;
+}
+function parseCSV(t){
+  const rows=[];let row=[],v="",q=false;t=t.replace(/^﻿/,"");
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c!=='"')v+=c;else if(t[i+1]==='"'){v+='"';i++}else q=false}
+    else if(c==='"')q=true;else if(c===","){row.push(v);v=""}
+    else if(c==="\n"){row.push(v);rows.push(row);row=[];v=""}else if(c!=="\r")v+=c}
+  if(v||row.length){row.push(v);rows.push(row)}
+  if(!rows.length||rows[0][0]!=="委託人")throw new Error("format");
+  return rows.slice(1).map(r=>Object.fromEntries(KEYS.map((k,i)=>[k,(r[i]||"").replace(/^'(?=[=+\-@])/,"")])));
+}
+const info=t=>$("#info").textContent=t;
+$("#export").onclick=async()=>{
+  const name="commission-backup.json",file=new File([JSON.stringify(items,null,1)],name,{type:"application/json"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]})}catch(e){}return}
+  const a=el("a");a.href=URL.createObjectURL(file);a.download=name;a.click();
+};
+$("#import").onclick=()=>$("#file").click();
+$("#file").onchange=async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  try{
+    const t=await f.text(),raw=f.name.toLowerCase().endsWith(".csv")?parseCSV(t):JSON.parse(t);
+    const got=raw.map(clean).filter(Boolean);
+    if(!got.length){info("檔案裡沒有可匯入的委託");return}
+    const sig=i=>JSON.stringify(KEYS.map(k=>i[k]));
+    const map=new Map(items.map(i=>[i.id,i])),seen=new Set(items.map(sig));let n=0;
+    for(const g of got){if(!map.has(g.id)&&seen.has(sig(g)))continue;map.set(g.id,g);n++}
+    persist([...map.values()]);info("已匯入 "+n+" 筆（重複的會略過）");
+  }catch(x){info("匯入失敗：請選這個 App 或舊網站匯出的備份檔")}
+};
+try{
+  const saved=JSON.parse(localStorage.getItem(KEY)||"[]");
+  if(!Array.isArray(saved))throw new Error("bad");
+  items=saved;col={doc};say("");$("#add").disabled=false;
+}catch(e){say("讀不到已儲存的資料。為了避免覆蓋，先暫停新增；請確認不是無痕模式。");$("#import").disabled=true}
+render();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
