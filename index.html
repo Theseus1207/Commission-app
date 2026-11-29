@@ -89,7 +89,7 @@ label{display:block;font-size:13px;color:var(--sub);margin-top:10px}
 </dialog>
 
 <script>
-const STATUS=["待確認","排單中","草稿","線稿","上色","已交件","已取消"];
+const STATUS=["待確認","排單中","付款完成","草稿","線稿","上色","已交件","已取消"];
 const TYPES=["草稿","Q版","頭像／胸上","半身","全身","其他"];
 const FILTERS=["進行中","已交件","待收款","全部"];
 const $=s=>document.querySelector(s);
@@ -101,6 +101,7 @@ const num=v=>Math.max(0,Number(v)||0);
 const money=n=>"NT$"+n.toLocaleString("en-US");
 const live=c=>c.status!=="已交件"&&c.status!=="已取消";
 const owe=c=>c.status==="已取消"?0:Math.max(0,num(c.price)-num(c.paid));
+const settled=c=>c.status!=="已取消"&&num(c.price)>0&&owe(c)===0;
 function days(d){if(!d)return null;const [y,m,a]=d.split("-").map(Number),n=new Date();return Math.round((Date.UTC(y,m-1,a)-Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)}
 function say(t){$("#msg").textContent=t||"";$("#msg").hidden=!t}
 
@@ -118,7 +119,7 @@ function render(){
   const q=$("#search").value.trim().toLowerCase();
   const shown=items.filter(c=>filter==="全部"||(filter==="進行中"&&live(c))||(filter==="已交件"&&c.status==="已交件")||(filter==="待收款"&&owe(c)>0))
     .filter(c=>!q||[c.client,c.type,c.detail,c.memo,c.contact].join(" ").toLowerCase().includes(q))
-    .sort((a,b)=>String(a.due||"9999").localeCompare(String(b.due||"9999"))||num(b.created)-num(a.created));
+    .sort((a,b)=>settled(b)-settled(a)||String(a.due||"9999").localeCompare(String(b.due||"9999"))||num(b.created)-num(a.created));
   const list=$("#list");list.replaceChildren();
   if(!shown.length)list.append(el("div","empty",items.length?"這個分類沒有委託":"還沒有委託，按右下角新增第一筆"));
   for(const c of shown){
@@ -128,10 +129,10 @@ function render(){
     if(c.due){const d=days(c.due);const t=!live(c)?"":d<0?`（逾期 ${-d} 天）`:d===0?"（今天）":`（剩 ${d} 天）`;card.append(el("div","meta"+(live(c)&&d<=3?" late":""),"截稿 "+c.due+t))}
     if(c.detail)card.append(el("div","meta",c.detail));
     const step=STATUS.indexOf(c.status);
-    if(c.status!=="已取消"){const bar=el("div","bar");for(let i=0;i<6;i++)bar.append(el("i",i<=step?"on":""));card.append(bar)}
+    if(c.status!=="已取消"){const bar=el("div","bar");for(let i=0;i<STATUS.length-1;i++)bar.append(el("i",i<=step?"on":""));card.append(bar)}
     const foot=el("div","row"),edit=el("button","","編輯");edit.onclick=()=>open(c);foot.append(edit);
     if(live(c)){const next=STATUS[step+1],b=el("button","primary","推進到「"+next+"」");
-      b.onclick=async()=>{b.disabled=true;try{await col.doc(c.id).update({status:next})}catch(e){say("更新失敗，請稍後再試");b.disabled=false}};foot.append(b)}
+      b.onclick=async()=>{b.disabled=true;try{await col.doc(c.id).update(next==="付款完成"?{status:next,paid:Math.max(num(c.paid),num(c.price))}:{status:next})}catch(e){say("更新失敗，請稍後再試");b.disabled=false}};foot.append(b)}
     card.append(foot);list.append(card);
   }
 }
@@ -148,6 +149,7 @@ form.onsubmit=async e=>{
   const data={};for(const k of ["client","contact","type","status","due","detail","memo"])data[k]=F[k].value.trim();
   if(!data.client){$("#err").textContent="請填委託人名稱";return}
   data.price=num(F.price.value);data.paid=num(F.paid.value);data.showable=F.showable.checked;
+  if(data.status==="付款完成"&&editing?.status!=="付款完成")data.paid=Math.max(data.paid,data.price);
   data.created=editing?num(editing.created):Date.now();
   $("#save").disabled=true;
   try{await (editing?col.doc(editing.id):col.doc()).set(data);$("#dlg").close()}
